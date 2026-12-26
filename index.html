@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="本地图片工作台：浏览器内批量缩放、中心裁剪、压缩和转换 JPG、PNG、WebP，无需上传文件。">
+  <meta name="theme-color" content="#132139">
+  <title>本地图片工作台 · Local Image Workbench</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="core.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a href="#top" class="brand"><span class="brand-mark" aria-hidden="true">▧</span><span>本地图片工作台<small>LOCAL IMAGE WORKBENCH</small></span></a>
+      <span class="privacy-pill"><span class="privacy-dot"></span> 100% 浏览器本地处理</span>
+    </div>
+  </header>
+  <main class="shell" id="top">
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">RESIZE · COMPRESS · CONVERT</p>
+        <h1 id="title">批量处理图片，<br class="desktop-break">不用上传。</h1>
+        <p class="lede">调整尺寸、中心裁剪、控制画质并转换为 JPG / PNG / WebP。所有操作在你的设备上完成，原文件不会被修改。</p>
+      </div>
+      <div class="intro-note"><span aria-hidden="true">↗</span> 适合网站配图、文档附件与聊天图片。无账户、无广告，处理图片不请求网络。</div>
+    </section>
+
+    <div class="workbench">
+      <section class="card settings" aria-labelledby="settings-title">
+        <div class="section-heading"><span class="step">01</span><div><h2 id="settings-title">处理设置</h2><p>设置目标格式与尺寸</p></div></div>
+        <form id="settings">
+          <fieldset id="settings-fields">
+            <legend class="sr-only">图片处理参数</legend>
+            <label for="format">输出格式</label>
+            <select id="format"><option value="webp" selected>WebP（适合网页）</option><option value="jpeg">JPG（通用照片）</option><option value="png">PNG（无损、支持透明）</option></select>
+            <p class="hint" id="format-hint">WebP 支持透明背景，通常体积更小。</p>
+            <label for="mode">尺寸模式</label>
+            <select id="mode"><option value="contain">等比缩放至指定范围</option><option value="cover">等比缩放并中心裁剪</option><option value="original">保持原始尺寸</option></select>
+            <div id="dimension-fields">
+              <div class="field-row">
+                <div><label for="width">目标宽度 (px)</label><input type="number" id="width" value="1920" min="1" max="8192" step="1" inputmode="numeric" required></div>
+                <div><label for="height">目标高度 (px)</label><input type="number" id="height" value="1080" min="1" max="8192" step="1" inputmode="numeric" required></div>
+              </div>
+              <div class="presets" aria-label="常用尺寸">
+                <button type="button" data-size="1920,1080">1920 × 1080</button><button type="button" data-size="1080,1080">正方形</button><button type="button" data-size="1280,720">1280 × 720</button>
+              </div>
+              <p class="hint" id="mode-hint">在目标尺寸内保持完整画面，不拉伸变形。</p>
+              <label class="checkbox"><input type="checkbox" id="upscale"> 允许放大小图</label>
+            </div>
+            <div id="quality-fields">
+              <div class="label-row"><label for="quality">有损压缩画质</label><output for="quality" id="quality-out">82%</output></div>
+              <input type="range" id="quality" min="10" max="100" value="82" step="1" aria-describedby="quality-hint">
+              <p class="hint" id="quality-hint">降低画质有助于缩小文件，但实际体积取决于内容与浏览器编码器。</p>
+            </div>
+          </fieldset>
+        </form>
+        <div class="note"><span aria-hidden="true">ⓘ</span><div><strong>处理限制</strong><br>每批最多 30 张，每张 ≤ 30 MiB；最多 4000 万像素，输出边长 ≤ 8192 像素；每批结果 ≤ 200 MiB。</div></div>
+      </section>
+
+      <section class="card files" aria-labelledby="files-title">
+        <div class="section-heading files-heading"><span class="step">02</span><div><h2 id="files-title">添加与处理</h2><p>支持拖放或选择多张图片</p></div><span id="queue-count" class="queue-count">0 / 30 张</span></div>
+        <div class="dropzone" id="dropzone">
+          <span class="drop-icon" aria-hidden="true">↥</span>
+          <p><strong>将图片拖到这里</strong></p>
+          <small>JPG / PNG / WebP / AVIF / BMP 静态图片</small>
+          <button type="button" id="choose" class="button secondary">选择图片</button>
+          <input type="file" id="picker" accept=".jpg,.jpeg,.png,.webp,.avif,.bmp,image/jpeg,image/png,image/webp,image/avif,image/bmp" multiple hidden>
+        </div>
+        <div class="file-actions">
+          <button type="button" id="process" class="button primary" disabled>开始批量处理</button>
+          <button type="button" id="cancel" class="button secondary" hidden>停止后续处理</button>
+          <button type="button" id="clear" class="button text-button" disabled>清空列表</button>
+        </div>
+        <div class="status-block" id="status-block">
+          <p id="status" role="status" aria-live="polite">尚未添加图片。</p>
+          <progress id="progress" value="0" max="1" aria-label="批量处理进度" hidden></progress>
+        </div>
+        <div id="notices" role="alert" hidden></div>
+        <ul id="file-list" class="file-list" aria-label="已添加的图片"></ul>
+        <div class="summary" id="summary" hidden>
+          <div><span>成功处理</span><strong id="success-count">0</strong></div>
+          <div><span>原始体积</span><strong id="input-size">—</strong></div>
+          <div><span>输出体积</span><strong id="output-size">—</strong></div>
+          <div><span>变化</span><strong id="change-size">—</strong></div>
+        </div>
+        <div class="download-actions" id="download-actions" hidden>
+          <button type="button" id="download-zip" class="button primary">下载全部（ZIP）</button>
+          <p class="hint">也可以单独下载每张结果图片。ZIP 单次最多 200 MiB。</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="info-grid" aria-label="工具说明">
+      <article><h3>01 · 保护隐私</h3><p>图片只经过本地浏览器 Canvas。不会将图片、文件名或转换结果发送到服务器。</p></article>
+      <article><h3>02 · 保留透明</h3><p>PNG 与 WebP 可保留透明背景。转换为 JPG 时会使用白色背景。</p></article>
+      <article><h3>03 · 结果可能更大</h3><p>有损图转换成 PNG 或选择高画质，体积可能增加。原图不受影响，结果会单独下载。</p></article>
+    </section>
+    <noscript><p role="alert" class="warning">此工具需要启用 JavaScript 才能处理图片。</p></noscript>
+  </main>
+  <footer class="shell footer"><span>Local Image Workbench · MIT License</span><span>静态网页，无需安装 · 适用于现代浏览器</span></footer>
+</body>
+</html>
