@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local Image Workbench Browser Smoke Test</title></head>
+<body>
+<h1>真实浏览器烟雾测试</h1>
+<p>需要通过同源 HTTP（如 <code>python3 -m http.server 8000</code>）打开此页面。测试会操作下面的工具页面；下载被自动拦截。</p>
+<pre id="result" role="status">正在启动测试…</pre>
+<iframe id="workbench" title="测试用图片工具" src="../index.html" style="width:100%;height:520px;border:1px solid #999;"></iframe>
+<script>
+'use strict';
+const result = document.querySelector('#result');
+const iframe = document.querySelector('#workbench');
+function log(line) { result.textContent += '\n' + line; }
+function check(condition, desc) {
+  if (!condition) throw new Error(desc);
+  log('✓ ' + desc);
+}
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+async function until(predicate, description) {
+  for (let i=0;i<100;i++) { if (predicate()) return; await sleep(100); }
+  throw new Error('等待超时：' + description);
+}
+function toBlob(canvas) { return new Promise(resolve => canvas.toBlob(resolve, 'image/png')); }
+async function inspectImage(url, wnd) {
+  const img = new wnd.Image();
+  await new Promise((resolve, reject) => { img.onload=resolve; img.onerror=reject; img.src=url; });
+  const cv = wnd.document.createElement('canvas');
+  cv.width=img.naturalWidth; cv.height=img.naturalHeight;
+  const ctx=cv.getContext('2d');
+  ctx.drawImage(img,0,0);
+  return { width: cv.width, height: cv.height, rgba: ctx.getImageData(cv.width-2,cv.height-2,1,1).data };
+}
+iframe.addEventListener('load', async () => {
+  result.textContent = '运行中…';
+  try {
+    const wnd = iframe.contentWindow, doc = wnd.document;
+    const el = id => doc.getElementById(id);
+    const input = doc.createElement('canvas');
+    input.width=100; input.height=60;
+    const ctx=input.getContext('2d');
+    ctx.fillStyle='#ed4255'; ctx.fillRect(0,0,50,30);
+    const blob = await toBlob(input);
+    const files = new wnd.DataTransfer();
+    files.items.add(new wnd.File([blob], '测试-透明.png', { type: 'image/png', lastModified: 1 }));
+    el('picker').files = files.files;
+    el('picker').dispatchEvent(new wnd.Event('change', { bubbles: true }));
+    check(doc.querySelectorAll('#file-list li').length===1, '添加图片');
+    el('format').value='png';
+    el('mode').value='contain';
+    el('width').value='50'; el('height').value='50';
+    el('format').dispatchEvent(new wnd.Event('change', { bubbles: true }));
+    el('process').click();
+    await until(() => !el('process').disabled && !el('summary').hidden, 'PNG 输出');
+    const png = await inspectImage(doc.querySelector('#file-list img').src, wnd);
+    check(png.width===50 && png.height===30, '等比 PNG 输出：50×30');
+    check(png.rgba[3]===0, 'PNG 保留透明度');
+    el('format').value='jpeg';
+    el('format').dispatchEvent(new wnd.Event('change', { bubbles: true }));
+    check(el('summary').hidden, '改变设置清除旧结果');
+    el('process').click();
+    await until(() => !el('process').disabled && !el('summary').hidden, 'JPG 输出');
+    const jpg = await inspectImage(doc.querySelector('#file-list img').src,wnd);
+    check(jpg.width===50 && jpg.height===30, '等比 JPG 输出：50×30');
+    check(jpg.rgba[0]>245 && jpg.rgba[1]>245 && jpg.rgba[2]>245 && jpg.rgba[3]===255, 'JPG 透明区域填白');
+    const originalClick = wnd.HTMLAnchorElement.prototype.click;
+    const downloads = [];
+    try {
+      wnd.HTMLAnchorElement.prototype.click = function () { downloads.push({ name:this.download, href:this.href }); };
+      el('download-zip').click();
+      await until(() => downloads.length===1, 'ZIP 下载');
+      check(downloads[0].name.endsWith('.zip'), '批量下载 ZIP');
+      const zip = await (await wnd.fetch(downloads[0].href)).arrayBuffer();
+      const view = new DataView(zip);
+      check(view.getUint32(0,true)===0x04034b50 && view.getUint32(zip.byteLength-22,true)===0x06054b50, 'ZIP 格式有效');
+    } finally { wnd.HTMLAnchorElement.prototype.click=originalClick; }
+    el('clear').click();
+    check(doc.querySelectorAll('#file-list li').length===0 && el('summary').hidden, '清空批次');
+    log('全部通过！');
+  } catch (error) { log('失败：' + error.message); }
+}, { once: true });
+</script>
+</body>
+</html>
